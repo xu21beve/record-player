@@ -1,0 +1,72 @@
+- concept verification + what test points/procedure we want:
+
+
+- ultrasonic distance sensor (HC-Sr04, Trig on GPIO6 and echo on GPIO4)
+- playing sound using amp (max98357A with DIN on GPIO7, BCLK on GPIO8, LRCLK on GPIO9)
+	- then playing song (short one loaded on esp32)
+- programming LEDs by color (DIN connected to GPIO17 - serial control)
+	- programming LEDs to respond to music (brightness by volume; look at an mp3 file)
+- running continuous rotation motor (run at very low speed right now, since powering using Arduino) (connected to GPIO1)
+- run fan according to thermistor (put in voltage divider; I suppose GPIO10 needs to be able to read analog inputs (the voltage level)
+- make it so that you can add songs over WiFi!! make a little app for it
+
+Also need to:
+- design the PCB
+- design the enclosure
+- design the records + the ultrasonic distance indicators
+- design the magnet + rotation setup
+- start on project grant
+
+- todo: do initial bring-up, then figure out mp3-LED sync later (lowk we only have 8 MB of flash, one song is ~3.2 MB)
+
+
+==================== BRING-UP PROCEDURE (firmware in src/, pins in include/pins.h) ====================
+Build/flash: pio run -t upload ; monitor: pio device monitor (115200). Type a command + Enter. `h` lists commands.
+Auto mode is OFF at boot, so commands are not overridden by the record sensor (`a` turns it on).
+
+0. Before power
+   - HC-SR04 ECHO is 5 V: divider before GPIO4 (1k series, 2k to GND). Measure: echo node <= 3.3 V while pinging.
+   - Common GND between the ESP32, the Arduino 5 V (servo), the LED supply and the amp.
+   - Fan: logic-level N-MOSFET low side, gate on GPIO11 (assumed pin; change PIN_FAN in pins.h), flyback diode across the fan.
+   - Boot log: "LittleFS mount" must not say FAILED (first boot formats the partition: takes a few seconds).
+
+1. Ultrasonic (`u`)
+   - Prints distance at 10 Hz. Hold a flat card at 10, 20, 50 cm (ruler): reading within ~1 cm.
+   - No echo / out of range shows -1. Stop with `u` again.
+
+2. Amp tone (`t`, `t 440`)
+   - 2 s sine. Audible and clean. If silent: check BCLK 8 / LRCLK 9 / DIN 7, amp SD pin high (or floating), speaker wiring.
+   - `v 0.1` .. `v 1` changes volume.
+
+3. Song from flash (`p`, `x`, `d`)
+   - Put a short MP3 in data/songs/ (e.g. 128 kbps, < 2 MB), run `pio run -t uploadfs`, then `d` lists it, `p` plays it.
+   - Log "[audio] playing /songs/<name>.mp3" then "[audio] finished" at the end.
+
+4. LEDs (`l 255 0 0`, `l 0 255 0`, `l 0 0 255`, `l rainbow`, `l off`)
+   - Each colour correct (if red/green are swapped, the strip is RGB not GRB: change NEO_GRB in src/leds.cpp).
+   - Set LED_COUNT in pins.h. If the first LED flickers or colours are random: 3.3 V data too weak, add a 74AHCT125.
+   - Music: `p` switches the LEDs to music mode: brightness should pulse with the beat (`l music` while playing does the same).
+
+5. Servo (`m 0`, `m 0.1`, `m -0.1`, `m 0`)
+   - `m 0` must stop it completely: if it creeps, adjust SERVO_TRIM_US in pins.h (+/- 10 us steps).
+   - Speed changes ramp over ~2 s (gentle on the Arduino 5 V). PLAY_SPEED in pins.h is the speed used when playing.
+
+6. Thermistor + fan (`f`)
+   - Room temperature reads ~20-25 C. Warm the thermistor with your fingers: temperature rises.
+   - Fan turns ON at >= 40 C and OFF at <= 35 C (FAN_ON_C / FAN_OFF_C); a hair dryer reaches 40 C quickly.
+   - Unplug the thermistor: `f` shows SENSOR FAULT and the fan is ON (failsafe).
+   - Temperature wrong by a lot: check THERM_NTC_TO_GND (which side the NTC is on), THERM_R0, THERM_BETA.
+
+7. Record detection calibration (`u`)
+   - Place each record; note the steady distance. Lift it; note the distance with a hand over it; note the empty platter.
+   - Put the numbers into RECORD_BANDS / EMPTY_MIN_MM / LIFTED_MAX_MM in include/record_detect.h (bands must not overlap).
+   - Re-flash; `u` shows "record 1", "record 2"... and "empty" / "lifted" correctly. Then `a` for auto mode.
+
+8. Wi-Fi song sync (`s`) - needs the website (record_player/web/README.md)
+   - Copy include/secrets.example.h to include/secrets.h; fill in Wi-Fi, SITE_HOST, DEVICE_TOKEN (and SITE_ROOT_CA).
+   - Upload a song on the website and assign it to record 1. `s`: log shows the manifest, "downloading ...", "ok", "done".
+   - The website's device panel shows "last seen" just now and the free space. `d` lists the song with slot 1.
+   - Delete it on the website, `s`: log shows "removed".
+
+9. Auto mode (`a`)
+   - Place record 1: platter spins, its song plays, LEDs pulse. Lift it: audio stops, platter stops, LEDs glow.

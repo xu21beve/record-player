@@ -1,0 +1,12 @@
+{
+  "name": "record-player-web",
+  "private": true,
+  "description": "Song upload site for the ESP32 record player (Cloudflare Pages + R2)",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "3.90.0"
+  }
+}

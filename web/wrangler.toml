@@ -1,0 +1,8 @@
+# Cloudflare Pages project: static page in public/, API in functions/, songs in an R2 bucket
+name = "record-player"
+pages_build_output_dir = "public"
+compatibility_date = "2024-11-01"
+
+[[r2_buckets]]
+binding = "SONGS"                  # env.SONGS in the functions
+bucket_name = "record-player-songs"

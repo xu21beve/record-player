@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Record Player Songs</title>
+  <meta name="description" content="Upload songs to the record player and choose which record plays each one.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23222'/><circle cx='16' cy='16' r='5' fill='%23d9822b'/><circle cx='16' cy='16' r='1.5' fill='%23222'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <svg class="disc" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15"/><circle cx="16" cy="16" r="11" class="groove"/><circle cx="16" cy="16" r="5" class="label"/><circle cx="16" cy="16" r="1.5"/></svg>
+      <div>
+        <h1>Record Player</h1>
+        <p class="sub">Upload songs and pick which record plays each one. The player picks up changes within 5 minutes.</p>
+      </div>
+    </header>
+
+    <section id="login" class="card" hidden>
+      <h2>Sign in</h2>
+      <form id="login-form">
+        <label for="token">Admin token</label>
+        <div class="row">
+          <input id="token" type="password" autocomplete="current-password" required>
+          <button type="submit">Open</button>
+        </div>
+        <p class="hint">The ADMIN_TOKEN secret set for this site. It's kept in this browser only.</p>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card" id="device">
+        <h2>Player</h2>
+        <div id="device-body" class="device">Loading…</div>
+      </section>
+
+      <section class="card">
+        <h2>Add a song</h2>
+        <label id="drop" class="drop" for="file">
+          <input id="file" type="file" accept=".mp3,audio/mpeg">
+          <span id="drop-text">Drop an MP3 here or <u>choose a file</u></span>
+        </label>
+        <div id="progress" class="progress" hidden><div id="bar"></div></div>
+        <p id="upload-msg" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <h2>Songs</h2>
+        <div id="songs"></div>
+      </section>
+
+      <p class="foot"><button id="logout" class="link">Sign out</button></p>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

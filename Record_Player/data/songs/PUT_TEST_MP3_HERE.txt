@@ -1,0 +1,3 @@
+Put a short test MP3 here (e.g. test.mp3), then: pio run -t uploadfs
+The `p` command plays the first .mp3 in /songs. Keep it small: the whole data/ folder is written to flash.
+Note: uploadfs replaces the whole filesystem, including songs synced from the website.

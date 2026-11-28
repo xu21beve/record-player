@@ -1,0 +1,5 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# 8 MB flash: settings, one 2.5 MB app (no OTA yet), the rest for songs (LittleFS mounts the "spiffs" label by default)
+nvs,      data, nvs,     0x9000,   0x5000,
+app0,     app,  factory, 0x10000,  0x280000,
+spiffs,   data, spiffs,  0x290000, 0x570000,
