@@ -13,7 +13,10 @@ constexpr RecordBand RECORD_BANDS[] = {                   // record 1, 2, 3... (
 constexpr int RECORD_COUNT = sizeof(RECORD_BANDS) / sizeof(RECORD_BANDS[0]);  // number of records
 constexpr int EMPTY_MIN_MM = 100;                         // at or beyond this: nothing on the platter
 constexpr int LIFTED_MAX_MM = 45;                         // closer than this: a hand / record being lifted
-constexpr uint32_t DEBOUNCE_MS = 300;                     // a state must hold this long to be reported
+constexpr uint32_t RECORD_ON_MS = 1000;                   // "rise": a record must read steadily this long before it counts as placed (spin + play)
+constexpr uint32_t RECORD_OFF_MS = 1500;                  // "fall": a record must be gone this long before it counts as removed (stop)
+constexpr uint32_t DEBOUNCE_MS = 300;                     // other changes (empty <-> lifted) must hold this long
+constexpr uint32_t GLITCH_MS = 200;                       // odd readings shorter than this don't restart the timers above
 
 enum class PlatterState { Unknown, Empty, Record, Lifted };  // what the sensor sees
 
@@ -31,5 +34,6 @@ class RecordDetect {                                      // debounced classifie
   PlatterState candState_ = PlatterState::Unknown;        // state being debounced
   int candSlot_ = 0;                                      // slot being debounced
   uint32_t candSince_ = 0;                                // when the candidate first appeared
+  uint32_t candSeen_ = 0;                                 // last reading that matched the candidate
   bool changed_ = false;                                  // change flag
 };

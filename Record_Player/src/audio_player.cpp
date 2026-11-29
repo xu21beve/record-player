@@ -2,6 +2,7 @@
 #include "audio_player.h"                                 // API
 #include "pins.h"                                         // I2S pins
 #include <AudioOutputI2S.h>                               // I2S output (MAX98357A)
+#include <driver/i2s.h>                                   // i2s_zero_dma_buffer
 #include <AudioGeneratorMP3.h>                            // MP3 decoder
 #include <AudioFileSourceFS.h>                            // file source on any fs::FS
 #include <AudioFileSourceBuffer.h>                        // read-ahead buffer (keeps playback smooth during flash reads)
@@ -16,12 +17,24 @@ class LevelMeterI2S : public AudioOutputI2S {             // I2S output that als
     int32_t m = (abs((int32_t)sample[0]) + abs((int32_t)sample[1])) / 2;  // mono magnitude
     if (m > peak_) peak_ = m;                             // block peak
     if (++count_ >= 512) {                                // every 512 samples (~12 ms at 44.1 kHz)
-      blockLevel = peak_ / 32768.0f;                      // publish 0..1
+      float l = peak_ / 32768.0f;                         // block peak 0..1
+      if (!fresh || l > held) held = l;                   // keep the loudest block since the LEDs last read
+      fresh = true;                                       // new data for level()
       peak_ = 0; count_ = 0;                              // next block
     }
     return true;                                          // sample accepted
   }
-  volatile float blockLevel = 0.0f;                       // latest block peak, read by the LED code
+  // The library's stop() marks I2S off without uninstalling the driver, so the next begin()
+  // reinstalls it and IDF logs "register I2S object to platform failed". Keep the driver
+  // installed and just silence it; begin() then only updates the sample rate.
+  bool stop() override {
+    if (i2sOn) i2s_zero_dma_buffer((i2s_port_t)portNo);   // flush to silence
+    silence();                                            // LEDs see silence
+    return true;                                          // driver stays installed
+  }
+  void silence() { held = 0.0f; fresh = true; }           // report 0 at the next read
+  volatile float held = 0.0f;                             // loudest block peak since the last level() read
+  volatile bool fresh = false;                            // held has data the LED code hasn't read yet
  private:
   int32_t peak_ = 0;                                      // running peak
   uint16_t count_ = 0;                                    // samples in this block
@@ -50,7 +63,7 @@ void stopAll() {                                          // stop and free every
   if (g_buf) { delete g_buf; g_buf = nullptr; }           // buffer wrapper (memory is reused)
   if (g_file) { delete g_file; g_file = nullptr; }        // file
   if (g_tone) { g_out->stop(); g_tone = false; }          // tone: silence the output
-  g_out->blockLevel = 0.0f;                               // LEDs see silence
+  g_out->silence();                                       // LEDs see silence
   g_playing = false;                                      // idle
 }
 
@@ -68,9 +81,10 @@ void startPlay(const char* path) {                        // open and start an M
 void startTone(uint16_t hz, uint32_t ms) {                // sine test tone (audio task only)
   stopAll();                                              // one thing at a time
   g_out->SetRate(TONE_RATE); g_out->SetBitsPerSample(16); g_out->SetChannels(2);  // format
-  g_out->begin();                                         // start I2S
+  if (!g_out->begin()) { Serial.println("[audio] I2S begin failed"); return; }  // start I2S
   g_toneHz = hz; g_toneEnd = millis() + ms; g_tonePhase = 0;  // parameters
   g_tone = true; g_playing = true;                        // running
+  Serial.printf("[audio] tone %u Hz for %u ms (BCLK %d, LRC %d, DIN %d)\n", hz, (unsigned)ms, PIN_I2S_BCLK, PIN_I2S_LRCLK, PIN_I2S_DOUT);  // log
 }
 
 void pumpTone() {                                         // feed sine samples until the DMA is full
@@ -96,7 +110,7 @@ void task(void*) {                                        // audio task (core 1)
       if (!g_mp3->loop()) { Serial.println("[audio] finished"); stopAll(); }  // decode; false = end of file
     } else if (g_tone) {                                  // tone active
       pumpTone();                                         // feed samples
-      if ((int32_t)(millis() - g_toneEnd) >= 0) stopAll();  // done
+      if ((int32_t)(millis() - g_toneEnd) >= 0) { Serial.println("[audio] tone done"); stopAll(); }  // done
     }
     if (g_playing) vTaskDelay(1);                         // let other tasks run (DMA holds ~20 ms)
   }
@@ -131,6 +145,10 @@ void stop() { Cmd c{CMD_STOP, {0}, 0, 0}; send(c); }      // stop
 void tone(uint16_t hz, uint32_t ms) { Cmd c{CMD_TONE, {0}, hz, ms}; send(c); }  // tone
 bool isPlaying() { return g_playing; }                    // state
 void setVolume(float v) { if (g_out) g_out->SetGain(constrain(v, 0.0f, 1.0f)); }  // gain (library range 0-4; 1.0 is already loud on the MAX98357A)
-float level() { return g_out ? g_out->blockLevel : 0.0f; }  // loudness
+float level() {                                           // loudness: peak since the last call, so the LEDs never miss a beat
+  static float last = 0.0f;                               // repeated when no new block finished since the last call
+  if (g_out && g_out->fresh) { last = g_out->held; g_out->fresh = false; }  // take it
+  return last;                                            // 0..1
+}
 
 }  // namespace audio

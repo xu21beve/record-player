@@ -12,6 +12,8 @@ export async function onRequestPost({ request, env }) { // device report
     free: Number(body.free) || 0, total: Number(body.total) || 0, // flash space
     ip: String(body.ip || ""), rssi: Number(body.rssi) || 0, // network
     songs: Array.isArray(body.songs) ? body.songs.slice(0, 100).map((s) => ({ id: String(s.id), size: Number(s.size) || 0 })) : [], // songs on the device
+    tags: Array.isArray(body.tags) ? body.tags.map((t) => String(t).toLowerCase()).filter((t) => /^[0-9a-f]{8,20}$/.test(t)).slice(0, 8) : [], // NFC tags seen recently (newest first)
+    tag: /^[0-9a-f]{8,20}$/.test(String(body.tag || "")) ? String(body.tag) : "", // tag on the reader right now
     lastSeen: new Date().toISOString(), // server time
   };
   await env.SONGS.put("device.json", JSON.stringify(status), { httpMetadata: { contentType: "application/json" } }); // store

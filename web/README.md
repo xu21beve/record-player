@@ -14,8 +14,11 @@ Browsers won't let an HTTPS page send files to a device on your home network, so
 |---|---|---|---|
 | `/api/songs` | GET / POST | page (`ADMIN_TOKEN`) | list songs / upload an MP3 (multipart field `file`) |
 | `/api/songs/:id` | GET | page or player | the MP3 |
-| `/api/songs/:id` | PATCH / DELETE | page | `{title, slot}` (slot 1–6 = which record plays it, 0 = none) / remove |
-| `/api/manifest` | GET | player (`DEVICE_TOKEN`) | `{songs:[{id,title,size,etag,slot}]}` |
+| `/api/songs/:id` | PATCH / DELETE | page | `{title, slot, tag, lights}` (slot 1–6 = which record plays it, 0 = none; tag = NFC tag id in hex, "" = none; lights below) / remove |
+| `/api/settings` | PATCH | page | `{control: "slots" \| "tags"}`: pick songs by record number or by NFC tag |
+| `/api/manifest` | GET | player (`DEVICE_TOKEN`) | `{control, songs:[{id,title,size,etag,slot,tag,lights}]}` |
+
+`lights` sets how the LED ring looks while the song plays: `{"mode": "colors" | "rainbow" | "palette", "colors": ["#rrggbb", ...]}`. `colors` is a slowly shifting hue, `rainbow` is a rainbow turning around the ring, and `palette` blends 1–4 of your colours (one colour = a single colour). In every mode, brightness follows the music. Changes reach the player at its next sync without downloading the song again.
 | `/api/device/status` | POST / GET | player / page | player report (free space, songs, signal), last seen |
 
 Tokens are sent as `Authorization: Bearer <token>`. Both are Pages secrets, never stored in the repo.

@@ -48,7 +48,15 @@
       </section>
 
       <section class="card">
-        <h2>Songs</h2>
+        <div class="songs-head">
+          <h2>Songs</h2>
+          <div class="toggle" role="radiogroup" aria-label="How the player picks a song">
+            <span class="toggle-label">Pick songs by</span>
+            <label><input type="radio" name="control" value="slots"><span>Record number</span></label>
+            <label><input type="radio" name="control" value="tags"><span>NFC tag</span></label>
+          </div>
+        </div>
+        <p id="control-hint" class="hint control-hint"></p>
         <div id="songs"></div>
       </section>
 

@@ -15,6 +15,7 @@ String baseName(const char* name) {                       // "/songs/x.mp3" or "
 
 std::vector<Song> readIndex() {                           // metadata from index.json
   std::vector<Song> out;                                  // result
+  if (!LittleFS.exists(INDEX)) return out;                // no index until the first sync (open() would log an error)
   File f = LittleFS.open(INDEX, "r");                     // open
   if (!f) return out;                                     // no index yet
   JsonDocument doc;                                       // parsed JSON
@@ -23,7 +24,8 @@ std::vector<Song> readIndex() {                           // metadata from index
     Song s;                                               // one song
     s.id = o["id"] | ""; s.title = o["title"] | "";       // id, title
     s.size = o["size"] | 0; s.etag = o["etag"] | "";      // size, version
-    s.slot = o["slot"] | 0;                               // record slot
+    s.slot = o["slot"] | 0; s.tag = o["tag"] | "";       // record slot, NFC tag
+    storage::readLights(o["lights"], s);                  // LED look
     if (s.id.length()) out.push_back(s);                  // keep valid entries
   }
   return out;                                             // list
@@ -48,18 +50,20 @@ std::vector<Song> songs() {                               // index merged with t
     if (!name.endsWith(".mp3")) continue;                 // songs only (skips index.json, .tmp)
     String id = name.substring(0, name.length() - 4);     // id = name without .mp3
     Song s; s.id = id; s.title = id; s.size = f.size();   // defaults (e.g. a file put there by uploadfs)
-    for (const Song& m : idx) if (m.id == id) { s.title = m.title; s.etag = m.etag; s.slot = m.slot; break; }  // cloud metadata
+    for (const Song& m : idx) if (m.id == id) { s = m; s.size = f.size(); break; }  // cloud metadata (title, slot, tag, lights...)
     out.push_back(s);                                     // keep
   }
   return out;                                             // list
 }
 
-bool saveIndex(const std::vector<Song>& list) {           // write metadata
+bool saveIndex(const std::vector<Song>& list, const String& control) {  // write metadata
   JsonDocument doc;                                       // JSON
+  doc["control"] = control;                               // slots / tags
   JsonArray a = doc["songs"].to<JsonArray>();             // array
   for (const Song& s : list) {                            // each song
     JsonObject o = a.add<JsonObject>();                   // entry
-    o["id"] = s.id; o["title"] = s.title; o["size"] = s.size; o["etag"] = s.etag; o["slot"] = s.slot;  // fields
+    o["id"] = s.id; o["title"] = s.title; o["size"] = s.size; o["etag"] = s.etag; o["slot"] = s.slot; o["tag"] = s.tag;  // fields
+    writeLights(o, s);                                    // LED look
   }
   File f = LittleFS.open(INDEX, "w");                     // overwrite
   if (!f) return false;                                   // write failed
@@ -70,15 +74,39 @@ bool saveIndex(const std::vector<Song>& list) {           // write metadata
 
 String pathFor(const String& id) { return String(DIR) + "/" + id + ".mp3"; }  // song path
 
-String pathForSlot(int slot) {                            // song for a record
-  if (slot <= 0) return "";                               // no slot
-  for (const Song& s : songs()) if (s.slot == slot) return pathFor(s.id);  // assigned
-  return "";                                              // nothing assigned
+bool findSlot(int slot, Song& out) {                      // song for a record (0 = first song)
+  for (const Song& s : songs()) if (slot == 0 || s.slot == slot) { out = s; return true; }  // found
+  return false;                                           // nothing assigned
 }
 
-String firstSong() {                                      // any song
-  std::vector<Song> l = songs();                          // list
-  return l.empty() ? String("") : pathFor(l.front().id);  // first or none
+bool findTag(const String& tag, Song& out) {              // song for an NFC tag
+  if (tag.isEmpty()) return false;                        // no tag
+  for (const Song& s : songs()) if (s.tag == tag) { out = s; return true; }  // found
+  return false;                                           // unassigned
+}
+
+String control() {                                        // website control mode
+  if (!LittleFS.exists(INDEX)) return "slots";            // never synced
+  File f = LittleFS.open(INDEX, "r");                     // open
+  JsonDocument filter; filter["control"] = true;          // only this field
+  JsonDocument doc;                                       // parsed
+  if (!f || deserializeJson(doc, f, DeserializationOption::Filter(filter))) return "slots";  // unreadable
+  return doc["control"] | "slots";                        // mode
+}
+
+void readLights(JsonVariantConst v, Song& s) {            // parse a lights object
+  s.lights = v["mode"] | "colors"; s.colors.clear();      // mode (missing = colors)
+  for (JsonVariantConst c : v["colors"].as<JsonArrayConst>()) {  // each "#rrggbb"
+    const char* h = c | "";                               // text
+    if (h[0] == '#' && strlen(h) == 7 && s.colors.size() < 4) s.colors.push_back(strtoul(h + 1, nullptr, 16));  // valid
+  }
+}
+
+void writeLights(JsonObject o, const Song& s) {           // serialise a lights object
+  JsonObject l = o["lights"].to<JsonObject>();            // object
+  l["mode"] = s.lights;                                   // mode
+  JsonArray a = l["colors"].to<JsonArray>();              // colours
+  for (uint32_t c : s.colors) { char h[8]; snprintf(h, sizeof h, "#%06lx", (unsigned long)(c & 0xFFFFFF)); a.add(h); }  // "#rrggbb"
 }
 
 size_t freeBytes() { return LittleFS.totalBytes() - LittleFS.usedBytes(); }  // free space
@@ -87,7 +115,7 @@ bool remove(const String& id) { return LittleFS.remove(pathFor(id)); }  // delet
 
 File openTemp(const String& id) {                         // download target
   String p = String(DIR) + "/" + id + ".tmp";             // temp path
-  LittleFS.remove(p);                                     // clear a failed earlier attempt
+  if (LittleFS.exists(p)) LittleFS.remove(p);             // clear a failed earlier attempt (remove() logs an error if it's missing)
   return LittleFS.open(p, "w");                           // open for writing
 }
 

@@ -10,5 +10,5 @@ void stop();                                              // stop playback / ton
 void tone(uint16_t hz, uint32_t ms);                      // sine test tone (bring-up)
 bool isPlaying();                                         // MP3 or tone active
 void setVolume(float v);                                  // 0.0-1.0 (I2S gain)
-float level();                                            // smoothed loudness 0..1 of what is being played (for the LEDs)
+float level();                                            // loudest block peak 0..1 since the last call (for the LEDs; call from one place)
 }  // namespace audio

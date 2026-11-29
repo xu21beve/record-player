@@ -12,9 +12,15 @@ void RecordDetect::update(int mm) {                       // classify one filter
     if (s == PlatterState::Unknown) s = PlatterState::Lifted;  // between bands: treat as moving / lifted
   }
   uint32_t now = millis();                                // time
-  if (s != candState_ || slot != candSlot_) { candState_ = s; candSlot_ = slot; candSince_ = now; return; }  // new candidate: start timing
-  if (now - candSince_ < DEBOUNCE_MS) return;             // not stable yet
-  if (s != state_ || slot != slot_) { state_ = s; slot_ = slot; changed_ = true; }  // stable and different: report
+  if (s == candState_ && slot == candSlot_) candSeen_ = now;  // still agrees with the candidate
+  else if (now - candSeen_ > GLITCH_MS) { candState_ = s; candSlot_ = slot; candSince_ = candSeen_ = now; return; }  // a real change: new candidate, start timing
+  else return;                                            // brief odd reading: ignore, keep timing the candidate
+  if (candState_ == state_ && candSlot_ == slot_) return; // nothing new to report
+  uint32_t hold = candState_ == PlatterState::Record ? RECORD_ON_MS   // record placed (or swapped)
+                : state_ == PlatterState::Record     ? RECORD_OFF_MS  // record removed
+                                                     : DEBOUNCE_MS;   // empty <-> lifted
+  if (now - candSince_ < hold) return;                    // not stable long enough yet
+  state_ = candState_; slot_ = candSlot_; changed_ = true;  // report
 }
 
 const char* RecordDetect::name(PlatterState s) {          // state text

@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 .dev.vars
+ADMIN_TOKEN.txt
+DEVICE_TOKEN.txt

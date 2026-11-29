@@ -13,13 +13,26 @@ constexpr uint8_t PIN_I2S_LRCLK = 9;                      // amp LRC (word selec
 
 // ---- WS2812 LED strip ----
 constexpr uint8_t PIN_LED_DATA = 17;                      // strip DIN (3.3 V data; add a 74AHCT125 if the first LED flickers)
-constexpr uint16_t LED_COUNT = 24;                        // number of LEDs on the strip (set to your strip)
+constexpr uint16_t LED_COUNT = 30;                        // number of LEDs on the strip (set to your strip)
 constexpr uint8_t LED_MAX_BRIGHTNESS = 80;                // 0-255 global cap (current budget: ~60 mA per LED at full white)
+constexpr uint16_t LED_ATTACK_MS = 80;                    // music brightness rise time constant (higher = smoother, slower to react to beats)
+constexpr uint16_t LED_RELEASE_MS = 400;                  // music brightness fall time constant (higher = longer glow after a beat)
+
+// ---- PN532 NFC reader (I2C; record tags). NOT CONNECTED YET: see CLAUDE.md "PN532 NFC integration" ----
+// Pins are suggestions: check they're broken out and free on your Freenove board. Set the PN532's DIP switches to I2C.
+constexpr bool NFC_ENABLED = false;                       // true once the reader is wired and hooked up in main.cpp
+constexpr uint8_t PIN_NFC_SDA = 15;                       // PN532 SDA
+constexpr uint8_t PIN_NFC_SCL = 16;                       // PN532 SCL
+constexpr uint8_t PIN_NFC_IRQ = 18;                       // PN532 IRQ (goes low when a tag is read)
+constexpr uint8_t PIN_NFC_RST = 21;                       // PN532 RSTO/RST
+constexpr uint32_t NFC_POLL_MS = 300;                     // restart a tag search this often while no tag answers
+constexpr uint32_t NFC_ABSENT_MS = 1500;                  // tag unseen this long = record removed ("fall" time, like RECORD_OFF_MS)
 
 // ---- Continuous-rotation servo (platter motor) ----
 constexpr uint8_t PIN_SERVO = 1;                          // servo signal
 constexpr int SERVO_STOP_US = 1500;                       // pulse that should stop the servo
-constexpr int SERVO_TRIM_US = 0;                          // adjust until `m 0` really stops it
+constexpr int SERVO_TRIM_US = 0;                          // adjust until `m 0` really stops it (set SERVO_OFF_WHEN_STOPPED false while trimming)
+constexpr bool SERVO_OFF_WHEN_STOPPED = true;             // at speed 0, send no pulses at all so the servo can't creep or twitch
 constexpr int SERVO_RANGE_US = 500;                       // +/- span for full speed (1000-2000 us)
 constexpr float PLAY_SPEED = 0.10f;                       // platter speed while playing (-1..1), low while powered from the Arduino 5 V
 

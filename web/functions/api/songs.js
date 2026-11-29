@@ -4,7 +4,7 @@ import { SLOTS, MAX_BYTES, isAdmin, json, unauthorized, badRequest, readManifest
 export async function onRequestGet({ request, env }) { // song list
   if (!isAdmin(request, env)) return unauthorized(); // page only
   const m = await readManifest(env); // manifest
-  return json({ songs: m.songs.map(publicSong), slots: SLOTS }); // list + slot count
+  return json({ songs: m.songs.map(publicSong), slots: SLOTS, control: m.control }); // list + slot count + control mode
 }
 
 async function looksLikeMp3(file) { // ID3 tag or an MPEG audio frame sync at the start

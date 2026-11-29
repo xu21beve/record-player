@@ -4,5 +4,5 @@ import { isDevice, json, unauthorized, readManifest, publicSong } from "../../sr
 export async function onRequestGet({ request, env }) { // device song list
   if (!isDevice(request, env)) return unauthorized(); // device only
   const m = await readManifest(env); // manifest
-  return json({ songs: m.songs.map(publicSong) }); // id, title, size, etag, slot
+  return json({ control: m.control, songs: m.songs.map(publicSong) }); // control mode + id, title, size, etag, slot, tag, lights
 }

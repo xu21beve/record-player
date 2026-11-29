@@ -1,5 +1,5 @@
-// /api/songs/:id  GET = the MP3 (page or device), PATCH = title / record slot (page), DELETE (page)
-import { SLOTS, ID_RE, isAdmin, isDevice, json, unauthorized, badRequest, readManifest, writeManifest, publicSong } from "../../../src/lib.js";
+// /api/songs/:id  GET = the MP3 (page or device), PATCH = title / record slot / NFC tag / lights (page), DELETE (page)
+import { SLOTS, ID_RE, TAG_RE, parseLights, isAdmin, isDevice, json, unauthorized, badRequest, readManifest, writeManifest, publicSong } from "../../../src/lib.js";
 
 export async function onRequestGet({ request, env, params }) { // download
   if (!isAdmin(request, env) && !isDevice(request, env)) return unauthorized(); // page or device
@@ -29,6 +29,17 @@ export async function onRequestPatch({ request, env, params }) { // edit
     if (!Number.isInteger(slot) || slot < 0 || slot > SLOTS) return badRequest(`slot must be 0..${SLOTS}`); // range
     if (slot > 0) for (const s of m.songs) if (s.slot === slot) s.slot = 0; // one song per record
     song.slot = slot; // set
+  }
+  if (body.tag !== undefined) { // NFC tag assignment ("" = none)
+    const tag = String(body.tag).trim().toLowerCase().replace(/[^0-9a-f]/g, ""); // accept "04:A2:B3..." too
+    if (tag && !TAG_RE.test(tag)) return badRequest("tag must be 8-20 hex digits (a 4, 7 or 10 byte NFC id)"); // format
+    if (tag) for (const s of m.songs) if (s.tag === tag) s.tag = ""; // one song per tag
+    song.tag = tag; // set
+  }
+  if (body.lights !== undefined) { // LED look while it plays
+    const r = parseLights(body.lights); // validate
+    if (r.error) return badRequest(r.error); // reject
+    song.lights = r.lights; // set
   }
   await writeManifest(env, m); // save
   return json({ songs: m.songs.map(publicSong) }); // updated list (other slots may have changed)

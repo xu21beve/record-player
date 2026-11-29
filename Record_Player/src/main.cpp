@@ -24,6 +24,8 @@ void help() {                                             // command list
       "  p            play the first stored song      x  stop\n"
       "  v <0-1>      volume\n"
       "  l r g b      LEDs solid colour   l rainbow | l music | l off\n"
+      "  l style colors|rainbow   l palette ff0000 0000ff ...   music look (songs set their own)\n"
+      "  l smooth <attack ms> <release ms>   music brightness damping\n"
       "  m <-1..1>    platter servo speed (0 = stop)\n"
       "  f            temperature, divider voltage, fan\n"
       "  d            list stored songs and free space\n"
@@ -38,6 +40,36 @@ void listSongs() {                                        // `d`
   Serial.printf("  free %u of %u B\n", (unsigned)storage::freeBytes(), (unsigned)storage::totalBytes());  // space
 }
 
+bool playSong(int slot) {                                 // play a record's song (0 = first stored) with its light look
+  Song s;                                                 // the song
+  if (!storage::findSlot(slot, s) || !audio::play(storage::pathFor(s.id).c_str())) return false;  // none / missing
+  leds::setStyle(s.lights, s.colors);                     // its look (from the website)
+  leds::setMode(leds::Mode::Music);                       // LEDs follow the music
+  Serial.printf("[play] %s  lights %s\n", s.title.c_str(), s.lights.c_str());  // log
+  return true;                                            // playing
+}
+
+void ledCommand(String arg) {                             // `l ...`
+  if (arg == "rainbow") leds::setMode(leds::Mode::Rainbow);  // rainbow
+  else if (arg == "music") leds::setMode(leds::Mode::Music);  // music
+  else if (arg == "off") leds::setMode(leds::Mode::Off);  // off
+  else if (arg.startsWith("style")) { arg.remove(0, 5); arg.trim(); leds::setStyle(arg, {}); leds::setMode(leds::Mode::Music); }  // colors / rainbow
+  else if (arg.startsWith("palette")) {                   // palette of hex colours
+    std::vector<uint32_t> cols;                           // parsed
+    char buf[81]; strlcpy(buf, arg.c_str() + 7, sizeof buf);  // copy after the word
+    for (char* t = strtok(buf, " ,#"); t && cols.size() < 4; t = strtok(nullptr, " ,#")) cols.push_back(strtoul(t, nullptr, 16));  // each
+    leds::setStyle(leds::Style::Palette, cols); leds::setMode(leds::Mode::Music);  // show
+  } else if (arg.startsWith("smooth")) {                  // damping
+    int a = LED_ATTACK_MS, r = LED_RELEASE_MS;            // defaults
+    sscanf(arg.c_str() + 6, "%d %d", &a, &r);             // parse
+    leds::setSmoothing(a, r); Serial.printf("smoothing: attack %d ms, release %d ms\n", a, r);  // set
+  } else {                                                // r g b
+    int r = 0, g = 0, b = 0;                              // components
+    sscanf(arg.c_str(), "%d %d %d", &r, &g, &b);          // parse
+    leds::setColor(r, g, b); leds::setMode(leds::Mode::Solid);  // show
+  }
+}
+
 void command(String c) {                                  // handle one serial line
   c.trim();                                               // strip CR/spaces
   if (c.isEmpty()) return;                                // blank
@@ -46,24 +78,12 @@ void command(String c) {                                  // handle one serial l
   switch (k) {                                            // dispatch
     case 'u': streamDist = !streamDist; break;            // toggle distance stream
     case 't': audio::tone(arg.length() ? arg.toInt() : 1000, 2000); break;  // tone
-    case 'p': {                                           // play first song
-      String p = storage::firstSong();                    // any song
-      if (p.isEmpty() || !audio::play(p.c_str())) Serial.println("no song stored (uploadfs data/songs/*.mp3 or sync)");  // none
-      else leds::setMode(leds::Mode::Music);              // LEDs follow the music
+    case 'p':                                             // play first song
+      if (!playSong(0)) Serial.println("no song stored (uploadfs data/songs/*.mp3 or sync)");  // none
       break;                                              // done
-    }
     case 'x': audio::stop(); break;                       // stop
     case 'v': audio::setVolume(arg.toFloat()); break;     // volume
-    case 'l':                                             // LEDs
-      if (arg == "rainbow") leds::setMode(leds::Mode::Rainbow);  // rainbow
-      else if (arg == "music") leds::setMode(leds::Mode::Music);  // music
-      else if (arg == "off") leds::setMode(leds::Mode::Off);  // off
-      else {                                              // r g b
-        int r = 0, g = 0, b = 0;                          // components
-        sscanf(arg.c_str(), "%d %d %d", &r, &g, &b);      // parse
-        leds::setColor(r, g, b); leds::setMode(leds::Mode::Solid);  // show
-      }
-      break;                                              // done
+    case 'l': ledCommand(arg); break;                     // LEDs
     case 'm': motor::setSpeed(arg.toFloat()); break;      // servo speed
     case 'f':                                             // thermal
       Serial.printf("temp %.1f C  divider %u mV  fan %s%s\n", thermal::tempC(), thermal::millivolts(),
@@ -71,7 +91,7 @@ void command(String c) {                                  // handle one serial l
                     thermal::sensorFault() ? (FAN_ENABLED ? "  (SENSOR FAULT: fan forced on)" : "  (SENSOR FAULT)") : "");  // report
       break;                                              // done
     case 'd': listSongs(); break;                         // songs
-    case 's': wifisync::request(); Serial.println("sync requested (runs when nothing is playing)"); break;  // sync
+    case 's': wifisync::request(); break;                 // sync (prints the Wi-Fi state)
     case 'a': autoMode = !autoMode; Serial.printf("auto mode %s\n", autoMode ? "ON" : "off"); break;  // auto
     default: help(); break;                               // help / unknown
   }
@@ -82,11 +102,8 @@ void onPlatterChange() {                                  // auto mode: react to
   Serial.printf("[platter] %s %d\n", RecordDetect::name(s), detect.slot());  // log
   if (!autoMode) return;                                  // bring-up: just log
   if (s == PlatterState::Record) {                        // a record was placed
-    String p = storage::pathForSlot(detect.slot());       // its song
-    if (p.isEmpty()) { Serial.printf("no song assigned to record %d (set it on the website)\n", detect.slot()); return; }  // unassigned
+    if (detect.slot() <= 0 || !playSong(detect.slot())) { Serial.printf("no song assigned to record %d (set it on the website)\n", detect.slot()); return; }  // unassigned
     motor::setSpeed(PLAY_SPEED);                          // spin
-    audio::play(p.c_str());                               // play
-    leds::setMode(leds::Mode::Music);                     // light show
   } else {                                                // empty or lifted
     audio::stop();                                        // silence
     motor::setSpeed(0.0f);                                // stop spinning (ramped)
